@@ -316,6 +316,54 @@
       flex: 1 1 0;
     }
 
+    .item-tag {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 0 8px;
+      border-radius: 999px;
+      font-size: 16px;
+      font-weight: 700;
+      vertical-align: 1px;
+    }
+
+    .tag-lecture {
+      background: #e3ecf7;
+      color: #234a75;
+    }
+
+    .tag-meeting {
+      background: #f5e8d8;
+      color: #74471a;
+    }
+
+    .item-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .item-buttons .btn {
+      flex: 1 1 auto;
+    }
+
+    .item.skipped {
+      background: #efede8;
+      border-style: dashed;
+    }
+
+    .item.skipped .item-title {
+      color: #888888;
+      text-decoration: line-through;
+    }
+
+    .skip-note {
+      font-size: 16px;
+      font-weight: 700;
+      color: #666666;
+    }
+
     .empty-text {
       margin: 0;
       color: #666666;
@@ -353,13 +401,29 @@
     <!-- 4. 오늘 일정 목록 -->
     <section class="section" id="todaySection">
       <h2 class="section-title">오늘 일정</h2>
-      <p class="placeholder">아직 준비 중이에요</p>
+      <ul class="item-list" id="todayList"></ul>
     </section>
 
     <!-- 5. 회의 입력 -->
     <section class="section" id="meetingSection">
       <h2 class="section-title">회의 추가</h2>
-      <p class="placeholder">아직 준비 중이에요</p>
+
+      <form class="form" id="meetingForm" novalidate>
+        <div class="field">
+          <label class="field-label" for="meetingTime">시작 시간</label>
+          <input class="input" type="time" id="meetingTime">
+        </div>
+        <div class="field">
+          <label class="field-label" for="meetingTitle">회의 이름</label>
+          <input class="input" type="text" id="meetingTitle" maxlength="40" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="field-label" for="meetingPlace">장소 (선택)</label>
+          <input class="input" type="text" id="meetingPlace" maxlength="30" autocomplete="off">
+        </div>
+        <p class="form-error" id="meetingError" hidden></p>
+        <button type="submit" class="btn btn-main btn-wide">저장</button>
+      </form>
     </section>
 
     <!-- 6. 이번 주 요약 -->
@@ -511,13 +575,20 @@
         return day;
       }
 
-      function setCheck(field, value) {
+      // 오늘 기록을 고쳐서 저장한다.
+      function updateToday(change) {
         var days = loadDays();
         var key = dateKey(new Date());
         var day = getDay(days, key);
-        day[field] = value;
+        change(day);
         days[key] = day;
         saveJSON(KEY_DAYS, days);
+      }
+
+      function setCheck(field, value) {
+        updateToday(function (day) {
+          day[field] = value;
+        });
       }
 
       // ---------- 오늘 체크 ----------
@@ -657,6 +728,7 @@
         lectureTitleEl.value = '';
         lecturePlaceEl.value = '';
         renderLectures();
+        renderToday();
       });
 
       function renderLectures() {
@@ -719,6 +791,7 @@
               saveLectures(loadLectures().filter(function (x) { return x.id !== l.id; }));
               lectureToDelete = null;
               renderLectures();
+              renderToday();
             }));
             buttons.appendChild(makeButton('아니요', 'btn-sub', function () {
               lectureToDelete = null;
@@ -733,7 +806,190 @@
         });
       }
 
-      renderLectures();
+      // ---------- 회의 ----------
+      function isValidMeeting(m) {
+        return isPlainObject(m) &&
+          typeof m.id === 'string' &&
+          typeof m.time === 'string' && TIME_RE.test(m.time) &&
+          typeof m.title === 'string';
+      }
+
+      var meetingForm = document.getElementById('meetingForm');
+      var meetingTimeEl = document.getElementById('meetingTime');
+      var meetingTitleEl = document.getElementById('meetingTitle');
+      var meetingPlaceEl = document.getElementById('meetingPlace');
+      var meetingErrorEl = document.getElementById('meetingError');
+
+      meetingForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var time = meetingTimeEl.value;
+        var title = meetingTitleEl.value.trim();
+        var place = meetingPlaceEl.value.trim();
+
+        if (!title || !TIME_RE.test(time)) {
+          meetingErrorEl.textContent = '이름과 시간을 적어 주세요';
+          meetingErrorEl.hidden = false;
+          return;
+        }
+        meetingErrorEl.hidden = true;
+
+        updateToday(function (day) {
+          if (!Array.isArray(day.meetings)) {
+            day.meetings = [];
+          }
+          day.meetings.push({ id: newId('m'), time: time, title: title, place: place });
+        });
+
+        meetingTimeEl.value = '';
+        meetingTitleEl.value = '';
+        meetingPlaceEl.value = '';
+        renderToday();
+      });
+
+      // ---------- 오늘 일정 목록 ----------
+      var todayListEl = document.getElementById('todayList');
+
+      // "정말 삭제할까요?"를 보여 주고 있는 회의
+      var meetingToDelete = null;
+
+      // 오늘 일정: 오늘 요일의 반복 강의 + 오늘 회의, 시작 시간순
+      // (건너뛴 강의도 흐리게 보여 주기 위해 함께 담고 skipped 표시를 붙인다)
+      function getTodayItems(now) {
+        var day = getDay(loadDays(), dateKey(now));
+        var skipped = Array.isArray(day.skipped) ? day.skipped : [];
+        var items = [];
+
+        loadLectures().forEach(function (l) {
+          if (l.dow === now.getDay()) {
+            items.push({
+              kind: 'lecture', id: l.id, time: l.time, title: l.title, place: l.place || '',
+              skipped: skipped.indexOf(l.id) !== -1
+            });
+          }
+        });
+
+        (Array.isArray(day.meetings) ? day.meetings : []).forEach(function (m) {
+          if (isValidMeeting(m)) {
+            items.push({
+              kind: 'meeting', id: m.id, time: m.time, title: m.title, place: m.place || '',
+              skipped: false
+            });
+          }
+        });
+
+        items.sort(function (a, b) {
+          return a.time < b.time ? -1 : a.time > b.time ? 1 : 0;
+        });
+        return items;
+      }
+
+      function setSkipped(lectureId, skip) {
+        updateToday(function (day) {
+          var list = Array.isArray(day.skipped) ? day.skipped : [];
+          list = list.filter(function (id) { return id !== lectureId; });
+          if (skip) {
+            list.push(lectureId);
+          }
+          day.skipped = list;
+        });
+      }
+
+      function deleteMeeting(meetingId) {
+        updateToday(function (day) {
+          day.meetings = (Array.isArray(day.meetings) ? day.meetings : []).filter(function (m) {
+            return !(isPlainObject(m) && m.id === meetingId);
+          });
+        });
+      }
+
+      function renderToday() {
+        var items = getTodayItems(new Date());
+        todayListEl.textContent = '';
+
+        if (items.length === 0) {
+          var empty = document.createElement('li');
+          empty.className = 'empty-text';
+          empty.textContent = '오늘 일정 없음';
+          todayListEl.appendChild(empty);
+          return;
+        }
+
+        items.forEach(function (it) {
+          var li = document.createElement('li');
+          li.className = 'item' + (it.skipped ? ' skipped' : '');
+
+          var when = document.createElement('div');
+          when.className = 'item-when';
+          when.textContent = it.time;
+          var tag = document.createElement('span');
+          tag.className = 'item-tag ' + (it.kind === 'lecture' ? 'tag-lecture' : 'tag-meeting');
+          tag.textContent = it.kind === 'lecture' ? '강의' : '회의';
+          when.appendChild(tag);
+
+          var title = document.createElement('div');
+          title.className = 'item-title';
+          title.textContent = it.title;
+
+          li.appendChild(when);
+          li.appendChild(title);
+          if (it.place) {
+            var place = document.createElement('div');
+            place.className = 'item-place';
+            place.textContent = it.place;
+            li.appendChild(place);
+          }
+
+          var buttons = document.createElement('div');
+          buttons.className = 'item-buttons';
+
+          if (it.kind === 'lecture') {
+            if (it.skipped) {
+              var note = document.createElement('span');
+              note.className = 'skip-note';
+              note.textContent = '오늘은 건너뜀';
+              buttons.appendChild(note);
+              buttons.appendChild(makeButton('되돌리기', 'btn-sub', function () {
+                setSkipped(it.id, false);
+                renderToday();
+              }));
+            } else {
+              buttons.appendChild(makeButton('오늘만 건너뛰기', 'btn-sub', function () {
+                setSkipped(it.id, true);
+                renderToday();
+              }));
+            }
+            li.appendChild(buttons);
+          } else if (meetingToDelete === it.id) {
+            var box = document.createElement('div');
+            box.className = 'item-confirm';
+            var q = document.createElement('p');
+            q.className = 'item-confirm-text';
+            q.textContent = '정말 삭제할까요?';
+            var confirmButtons = document.createElement('div');
+            confirmButtons.className = 'item-confirm-buttons';
+            confirmButtons.appendChild(makeButton('삭제', 'btn-danger', function () {
+              deleteMeeting(it.id);
+              meetingToDelete = null;
+              renderToday();
+            }));
+            confirmButtons.appendChild(makeButton('아니요', 'btn-sub', function () {
+              meetingToDelete = null;
+              renderToday();
+            }));
+            box.appendChild(q);
+            box.appendChild(confirmButtons);
+            li.appendChild(box);
+          } else {
+            buttons.appendChild(makeButton('삭제', 'btn-sub', function () {
+              meetingToDelete = it.id;
+              renderToday();
+            }));
+            li.appendChild(buttons);
+          }
+
+          todayListEl.appendChild(li);
+        });
+      }
 
       // ---------- 화면 그리기 ----------
       var todayDateEl = document.getElementById('todayDate');
@@ -744,8 +1000,10 @@
         todayDateEl.textContent = formatDate(now);
         nowTimeEl.textContent = formatTime(now);
         renderChecks(now);
+        renderToday();
       }
 
+      renderLectures();
       render();
 
       // 20초마다 다시 계산
