@@ -80,6 +80,85 @@
       color: #666666;
       font-size: 16px;
     }
+
+    /* 버튼 공통 */
+    .btn {
+      min-height: 48px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: 2px solid transparent;
+      font-family: inherit;
+      font-size: 18px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-main {
+      background: #2f6b4f;
+      color: #ffffff;
+    }
+
+    .btn-sub {
+      background: #ffffff;
+      color: #444444;
+      border-color: #c9c3b6;
+    }
+
+    /* 오늘 체크 카드 */
+    .check-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .check-card {
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid #e2ddd2;
+      background: #fbfaf7;
+    }
+
+    .check-card.done {
+      background: #eaf4ee;
+      border-color: #b9d8c6;
+    }
+
+    .check-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .check-name {
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .check-due {
+      font-size: 16px;
+      color: #666666;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .check-body {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .check-body .btn-main {
+      flex: 1 1 auto;
+    }
+
+    .check-status {
+      flex: 1 1 auto;
+      font-size: 18px;
+      font-weight: 700;
+      color: #2f6b4f;
+    }
   </style>
 </head>
 <body>
@@ -103,7 +182,7 @@
     <!-- 3. 오늘 체크 -->
     <section class="section" id="checkSection">
       <h2 class="section-title">오늘 체크</h2>
-      <p class="placeholder">아직 준비 중이에요</p>
+      <div class="check-list" id="checkList"></div>
     </section>
 
     <!-- 4. 오늘 일정 목록 -->
@@ -155,6 +234,142 @@
         return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
       }
 
+      // ---------- 저장 (localStorage) ----------
+      // 저장이 안 되는 환경에서도 화면이 깨지지 않도록 메모리에도 들고 있는다.
+      var memoryStore = {};
+
+      function loadJSON(key, fallback) {
+        var raw = null;
+        if (Object.prototype.hasOwnProperty.call(memoryStore, key)) {
+          raw = memoryStore[key];
+        } else {
+          try {
+            raw = window.localStorage.getItem(key);
+          } catch (e) {
+            raw = null;
+          }
+        }
+        if (raw === null || raw === undefined) {
+          return fallback;
+        }
+        try {
+          return JSON.parse(raw);
+        } catch (e) {
+          return fallback;
+        }
+      }
+
+      function saveJSON(key, value) {
+        var raw = JSON.stringify(value);
+        memoryStore[key] = raw;
+        try {
+          window.localStorage.setItem(key, raw);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      var KEY_DAYS = 'enote:days';
+
+      function isPlainObject(v) {
+        return v !== null && typeof v === 'object' && !Array.isArray(v);
+      }
+
+      function loadDays() {
+        var days = loadJSON(KEY_DAYS, {});
+        return isPlainObject(days) ? days : {};
+      }
+
+      function emptyDay() {
+        return { pro: null, med: null, dinnerSeen: false, meetings: [], skipped: [] };
+      }
+
+      // 그날 기록을 읽는다. 빠진 칸은 기본값으로 채운다.
+      function getDay(days, key) {
+        var day = isPlainObject(days[key]) ? days[key] : {};
+        var base = emptyDay();
+        Object.keys(base).forEach(function (k) {
+          if (!(k in day)) {
+            day[k] = base[k];
+          }
+        });
+        return day;
+      }
+
+      function setCheck(field, value) {
+        var days = loadDays();
+        var key = dateKey(new Date());
+        var day = getDay(days, key);
+        day[field] = value;
+        days[key] = day;
+        saveJSON(KEY_DAYS, days);
+      }
+
+      // ---------- 오늘 체크 ----------
+      var CHECKS = [
+        { field: 'pro', name: '유산균', due: '07:30' },
+        { field: 'med', name: '저녁 식전 약', due: '16:30' }
+      ];
+
+      var checkListEl = document.getElementById('checkList');
+
+      function makeButton(text, className, onClick) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn ' + className;
+        b.textContent = text;
+        b.addEventListener('click', onClick);
+        return b;
+      }
+
+      function renderChecks(now) {
+        var day = getDay(loadDays(), dateKey(now));
+        checkListEl.textContent = '';
+
+        CHECKS.forEach(function (c) {
+          var taken = typeof day[c.field] === 'string' ? day[c.field] : null;
+
+          var card = document.createElement('div');
+          card.className = 'check-card' + (taken ? ' done' : '');
+
+          var head = document.createElement('div');
+          head.className = 'check-head';
+          var name = document.createElement('span');
+          name.className = 'check-name';
+          name.textContent = c.name;
+          var due = document.createElement('span');
+          due.className = 'check-due';
+          due.textContent = c.due;
+          head.appendChild(name);
+          head.appendChild(due);
+
+          var body = document.createElement('div');
+          body.className = 'check-body';
+
+          if (taken) {
+            var status = document.createElement('span');
+            status.className = 'check-status';
+            status.textContent = taken + '에 먹음';
+            body.appendChild(status);
+            body.appendChild(makeButton('취소', 'btn-sub', function () {
+              setCheck(c.field, null);
+              render();
+            }));
+          } else {
+            body.appendChild(makeButton('먹었어요', 'btn-main', function () {
+              setCheck(c.field, formatTime(new Date()));
+              render();
+            }));
+          }
+
+          card.appendChild(head);
+          card.appendChild(body);
+          checkListEl.appendChild(card);
+        });
+      }
+
+      // ---------- 화면 그리기 ----------
       var todayDateEl = document.getElementById('todayDate');
       var nowTimeEl = document.getElementById('nowTime');
 
@@ -162,6 +377,7 @@
         var now = new Date();
         todayDateEl.textContent = formatDate(now);
         nowTimeEl.textContent = formatTime(now);
+        renderChecks(now);
       }
 
       render();
