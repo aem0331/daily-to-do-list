@@ -364,6 +364,52 @@
       color: #666666;
     }
 
+    /* 다음 일정 */
+    .section.next-soon {
+      background: #ffe58a;
+      border-color: #e0bd3a;
+    }
+
+    .section.next-urgent {
+      background: #d93025;
+      border-color: #b3261e;
+      color: #ffffff;
+    }
+
+    .next-left {
+      margin: 0 0 8px;
+      font-size: 30px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .next-item + .next-item {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(0, 0, 0, 0.15);
+    }
+
+    .next-when {
+      font-size: 18px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .next-title {
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .next-place {
+      font-size: 16px;
+    }
+
+    .next-none {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      color: #555555;
+    }
+
     .empty-text {
       margin: 0;
       color: #666666;
@@ -389,7 +435,7 @@
     <!-- 2. 다음 일정 -->
     <section class="section" id="nextSection">
       <h2 class="section-title">다음 일정</h2>
-      <p class="placeholder">아직 준비 중이에요</p>
+      <div id="nextBody"></div>
     </section>
 
     <!-- 3. 오늘 체크 -->
@@ -902,7 +948,84 @@
         });
       }
 
+      // ---------- 다음 일정 ----------
+      var nextSectionEl = document.getElementById('nextSection');
+      var nextBodyEl = document.getElementById('nextBody');
+
+      function toMinutes(hhmm) {
+        return Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+      }
+
+      // 60분 이상이면 "1시간 12분", 정확히 시간 단위면 "2시간", 그 밖에는 "45분"
+      function formatLeft(minutes) {
+        var h = Math.floor(minutes / 60);
+        var m = minutes % 60;
+        if (h === 0) {
+          return m + '분';
+        }
+        return m === 0 ? h + '시간' : h + '시간 ' + m + '분';
+      }
+
+      function renderNext() {
+        var now = new Date();
+        var nowMin = now.getHours() * 60 + now.getMinutes();
+        var items = getTodayItems(now);
+
+        // 건너뛴 강의는 빼고, 아직 시작하지 않은 일정만 본다.
+        var upcoming = items.filter(function (it) {
+          return !it.skipped && toMinutes(it.time) > nowMin;
+        });
+
+        nextBodyEl.textContent = '';
+        nextSectionEl.classList.remove('next-soon', 'next-urgent');
+
+        if (upcoming.length === 0) {
+          var none = document.createElement('p');
+          none.className = 'next-none';
+          none.textContent = items.length === 0 ? '오늘 일정 없음' : '오늘 남은 강의·회의 없음';
+          nextBodyEl.appendChild(none);
+          return;
+        }
+
+        // 가장 빠른 시각의 일정 (같은 시각이면 모두)
+        var firstTime = upcoming[0].time;
+        var next = upcoming.filter(function (it) { return it.time === firstTime; });
+        var left = toMinutes(firstTime) - nowMin;
+
+        if (left <= 10) {
+          nextSectionEl.classList.add('next-urgent');
+        } else if (left <= 30) {
+          nextSectionEl.classList.add('next-soon');
+        }
+
+        var leftEl = document.createElement('p');
+        leftEl.className = 'next-left';
+        leftEl.textContent = formatLeft(left) + ' 남음';
+        nextBodyEl.appendChild(leftEl);
+
+        next.forEach(function (it) {
+          var box = document.createElement('div');
+          box.className = 'next-item';
+          var when = document.createElement('div');
+          when.className = 'next-when';
+          when.textContent = it.time + ' 시작 · ' + (it.kind === 'lecture' ? '강의' : '회의');
+          var title = document.createElement('div');
+          title.className = 'next-title';
+          title.textContent = it.title;
+          box.appendChild(when);
+          box.appendChild(title);
+          if (it.place) {
+            var place = document.createElement('div');
+            place.className = 'next-place';
+            place.textContent = it.place;
+            box.appendChild(place);
+          }
+          nextBodyEl.appendChild(box);
+        });
+      }
+
       function renderToday() {
+        renderNext();
         var items = getTodayItems(new Date());
         todayListEl.textContent = '';
 
