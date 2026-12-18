@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>은미의 업무수첩</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      background: #f4f1ea;
+      color: #222222;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+      font-size: 18px;
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    .page {
+      width: 100%;
+      max-width: 430px;
+      margin: 0 auto;
+      padding: 16px 16px 40px;
+    }
+
+    /* 머리말 */
+    .header {
+      padding: 8px 4px 16px;
+    }
+
+    .app-name {
+      margin: 0 0 4px;
+      font-size: 24px;
+      font-weight: 700;
+    }
+
+    .today-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .today-date {
+      font-size: 18px;
+    }
+
+    .now-time {
+      font-size: 28px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 섹션 공통 */
+    .section {
+      margin-top: 16px;
+      padding: 16px;
+      background: #ffffff;
+      border-radius: 12px;
+      border: 1px solid #e2ddd2;
+    }
+
+    .section-title {
+      margin: 0 0 8px;
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .placeholder {
+      margin: 0;
+      color: #666666;
+      font-size: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+
+    <!-- 1. 머리말 -->
+    <header class="header">
+      <h1 class="app-name">은미의 업무수첩</h1>
+      <div class="today-line">
+        <span class="today-date" id="todayDate"></span>
+        <span class="now-time" id="nowTime"></span>
+      </div>
+    </header>
+
+    <!-- 2. 다음 일정 -->
+    <section class="section" id="nextSection">
+      <h2 class="section-title">다음 일정</h2>
+      <p class="placeholder">아직 준비 중이에요</p>
+    </section>
+
+    <!-- 3. 오늘 체크 -->
+    <section class="section" id="checkSection">
+      <h2 class="section-title">오늘 체크</h2>
+      <p class="placeholder">아직 준비 중이에요</p>
+    </section>
+
+    <!-- 4. 오늘 일정 목록 -->
+    <section class="section" id="todaySection">
+      <h2 class="section-title">오늘 일정</h2>
+      <p class="placeholder">아직 준비 중이에요</p>
+    </section>
+
+    <!-- 5. 회의 입력 -->
+    <section class="section" id="meetingSection">
+      <h2 class="section-title">회의 추가</h2>
+      <p class="placeholder">아직 준비 중이에요</p>
+    </section>
+
+    <!-- 6. 이번 주 요약 -->
+    <section class="section" id="weekSection">
+      <h2 class="section-title">이번 주 요약</h2>
+      <p class="placeholder">아직 준비 중이에요</p>
+    </section>
+
+    <!-- 7. 반복 강의 등록·삭제 -->
+    <section class="section" id="lectureSection">
+      <h2 class="section-title">반복 강의</h2>
+      <p class="placeholder">아직 준비 중이에요</p>
+    </section>
+
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var DAY_NAMES = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+
+      function pad2(n) {
+        return (n < 10 ? '0' : '') + n;
+      }
+
+      // 현지 날짜 키 (YYYY-MM-DD). toISOString()은 쓰지 않는다.
+      function dateKey(d) {
+        return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+      }
+
+      function formatDate(d) {
+        return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + DAY_NAMES[d.getDay()];
+      }
+
+      function formatTime(d) {
+        return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+      }
+
+      var todayDateEl = document.getElementById('todayDate');
+      var nowTimeEl = document.getElementById('nowTime');
+
+      function render() {
+        var now = new Date();
+        todayDateEl.textContent = formatDate(now);
+        nowTimeEl.textContent = formatTime(now);
+      }
+
+      render();
+
+      // 20초마다 다시 계산
+      setInterval(render, 20000);
+
+      // 앱 화면으로 돌아왔을 때 바로 다시 계산
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') {
+          render();
+        }
+      });
+      window.addEventListener('pageshow', render);
+      window.addEventListener('focus', render);
+    })();
+  </script>
+</body>
+</html>
