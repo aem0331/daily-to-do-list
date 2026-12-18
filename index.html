@@ -21,6 +21,8 @@
       font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
       font-size: 18px;
       line-height: 1.5;
+      word-break: keep-all;
+      overflow-wrap: break-word;
       overflow-x: hidden;
     }
 
@@ -73,6 +75,22 @@
       margin: 0 0 8px;
       font-size: 20px;
       font-weight: 700;
+    }
+
+    /* 저장 안 됨 안내 */
+    .storage-warning {
+      margin: 0 0 8px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #fdecea;
+      border: 1px solid #e6a49c;
+      color: #8a1f14;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .storage-warning[hidden] {
+      display: none;
     }
 
     .placeholder {
@@ -163,6 +181,9 @@
 </head>
 <body>
   <div class="page">
+
+    <!-- 저장이 안 되는 브라우저일 때만 보이는 안내 -->
+    <p class="storage-warning" id="storageWarning" hidden>이 브라우저에서는 기록이 저장되지 않아요. 일반 모드로 열어 주세요.</p>
 
     <!-- 1. 머리말 -->
     <header class="header">
@@ -266,9 +287,25 @@
           window.localStorage.setItem(key, raw);
           return true;
         } catch (e) {
+          showStorageWarning();
           return false;
         }
       }
+
+      function showStorageWarning() {
+        document.getElementById('storageWarning').hidden = false;
+      }
+
+      // 처음 열 때 저장이 되는지 한 번 시험해 본다.
+      (function checkStorage() {
+        var testKey = 'enote:test';
+        try {
+          window.localStorage.setItem(testKey, '1');
+          window.localStorage.removeItem(testKey);
+        } catch (e) {
+          showStorageWarning();
+        }
+      })();
 
       var KEY_DAYS = 'enote:days';
 
