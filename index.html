@@ -671,7 +671,8 @@
       }
 
       function emptyDay() {
-        return { pro: null, med: null, dinnerSeen: false, meetings: [], skipped: [] };
+        // alerted: 10분 전 알림에서 "확인했어요"를 누른 강의·회의 id (예전 기록에는 없으면 빈 목록으로 채운다)
+        return { pro: null, med: null, dinnerSeen: false, meetings: [], skipped: [], alerted: [] };
       }
 
       // 그날 기록을 읽는다. 빠진 칸은 기본값으로 채운다.
@@ -1104,8 +1105,6 @@
       // 지금 떠 있는 알림
       var shownAlertKey = null;
 
-      // 강의·회의 알림에서 "확인했어요"를 누른 것 (화면을 새로 열면 다시 비워진다)
-      var eventAlertSeen = {};
 
       function loadSnooze() {
         var data = loadJSON(KEY_SNOOZE, {});
@@ -1140,12 +1139,13 @@
         var nowMin = now.getHours() * 60 + now.getMinutes();
         var day = getDay(loadDays(), today);
         var alerts = [];
+        var alerted = Array.isArray(day.alerted) ? day.alerted : [];
 
         // 강의·회의 10분 전 (건너뛴 강의, 이미 시작한 일정은 빼고)
         getTodayItems(now).forEach(function (it) {
           var left = toMinutes(it.time) - nowMin;
           var key = today + ':' + it.kind + ':' + it.id + ':' + it.time;
-          if (it.skipped || left <= 0 || left > EVENT_ALERT_MINUTES || eventAlertSeen[key]) {
+          if (it.skipped || left <= 0 || left > EVENT_ALERT_MINUTES || alerted.indexOf(it.id) !== -1) {
             return;
           }
           var kindName = it.kind === 'lecture' ? '강의' : '회의';
@@ -1155,7 +1155,13 @@
             detail: it.time + ' 시작\n' + it.title + (it.place ? '\n' + it.place : ''),
             buttons: [
               { text: '확인했어요', className: 'btn-main', action: function () {
-                eventAlertSeen[key] = true;
+                updateToday(function (d) {
+                  var list = Array.isArray(d.alerted) ? d.alerted : [];
+                  if (list.indexOf(it.id) === -1) {
+                    list.push(it.id);
+                  }
+                  d.alerted = list;
+                });
               } }
             ]
           });
