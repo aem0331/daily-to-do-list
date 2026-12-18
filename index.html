@@ -177,6 +177,150 @@
       font-weight: 700;
       color: #2f6b4f;
     }
+
+    /* 입력칸 */
+    .form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .form-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .form-row .field {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field-label {
+      font-size: 16px;
+      color: #444444;
+    }
+
+    .input {
+      width: 100%;
+      min-height: 48px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid #c9c3b6;
+      background: #ffffff;
+      color: #222222;
+      font-family: inherit;
+      font-size: 18px;
+    }
+
+    .input:focus {
+      outline: 3px solid #a9cdb9;
+      outline-offset: 0;
+      border-color: #2f6b4f;
+    }
+
+    .form-error {
+      margin: 0;
+      color: #b3261e;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .form-error[hidden] {
+      display: none;
+    }
+
+    .btn-wide {
+      width: 100%;
+    }
+
+    .btn-danger {
+      background: #b3261e;
+      color: #ffffff;
+    }
+
+    .sub-title {
+      margin: 20px 0 8px;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    /* 목록 */
+    .item-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .item {
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid #e2ddd2;
+      background: #fbfaf7;
+    }
+
+    .item-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .item-text {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .item-when {
+      font-size: 16px;
+      color: #555555;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .item-title {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .item-place {
+      font-size: 16px;
+      color: #555555;
+    }
+
+    .item-confirm {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed #d8d2c5;
+    }
+
+    .item-confirm-text {
+      margin: 0 0 8px;
+      font-size: 18px;
+      font-weight: 700;
+      color: #b3261e;
+    }
+
+    .item-confirm-buttons {
+      display: flex;
+      gap: 8px;
+    }
+
+    .item-confirm-buttons .btn {
+      flex: 1 1 0;
+    }
+
+    .empty-text {
+      margin: 0;
+      color: #666666;
+      font-size: 16px;
+    }
   </style>
 </head>
 <body>
@@ -227,7 +371,40 @@
     <!-- 7. 반복 강의 등록·삭제 -->
     <section class="section" id="lectureSection">
       <h2 class="section-title">반복 강의</h2>
-      <p class="placeholder">아직 준비 중이에요</p>
+
+      <form class="form" id="lectureForm" novalidate>
+        <div class="form-row">
+          <div class="field field-dow">
+            <label class="field-label" for="lectureDow">요일</label>
+            <select class="input" id="lectureDow">
+              <option value="1">월요일</option>
+              <option value="2">화요일</option>
+              <option value="3">수요일</option>
+              <option value="4">목요일</option>
+              <option value="5">금요일</option>
+              <option value="6">토요일</option>
+              <option value="0">일요일</option>
+            </select>
+          </div>
+          <div class="field field-time">
+            <label class="field-label" for="lectureTime">시작 시간</label>
+            <input class="input" type="time" id="lectureTime">
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="lectureTitle">강의 이름</label>
+          <input class="input" type="text" id="lectureTitle" maxlength="40" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="field-label" for="lecturePlace">장소 (선택)</label>
+          <input class="input" type="text" id="lecturePlace" maxlength="30" autocomplete="off">
+        </div>
+        <p class="form-error" id="lectureError" hidden></p>
+        <button type="submit" class="btn btn-main btn-wide">등록</button>
+      </form>
+
+      <h3 class="sub-title">등록된 강의</h3>
+      <ul class="item-list" id="lectureList"></ul>
     </section>
 
   </div>
@@ -405,6 +582,158 @@
           checkListEl.appendChild(card);
         });
       }
+
+      // ---------- 반복 강의 ----------
+      var KEY_LECTURES = 'enote:lectures';
+      var TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+      function isValidLecture(l) {
+        return isPlainObject(l) &&
+          typeof l.id === 'string' &&
+          typeof l.dow === 'number' && l.dow >= 0 && l.dow <= 6 &&
+          typeof l.time === 'string' && TIME_RE.test(l.time) &&
+          typeof l.title === 'string';
+      }
+
+      function loadLectures() {
+        var list = loadJSON(KEY_LECTURES, []);
+        if (!Array.isArray(list)) {
+          return [];
+        }
+        return list.filter(isValidLecture);
+      }
+
+      function saveLectures(list) {
+        saveJSON(KEY_LECTURES, list);
+      }
+
+      function newId(prefix) {
+        return prefix + Date.now().toString(36) + Math.floor(Math.random() * 1000).toString(36);
+      }
+
+      // 월요일을 맨 앞에 두는 순서 (월1 … 토6, 일7)
+      function dowOrder(dow) {
+        return dow === 0 ? 7 : dow;
+      }
+
+      var lectureForm = document.getElementById('lectureForm');
+      var lectureDowEl = document.getElementById('lectureDow');
+      var lectureTimeEl = document.getElementById('lectureTime');
+      var lectureTitleEl = document.getElementById('lectureTitle');
+      var lecturePlaceEl = document.getElementById('lecturePlace');
+      var lectureErrorEl = document.getElementById('lectureError');
+      var lectureListEl = document.getElementById('lectureList');
+
+      // "정말 삭제할까요?"를 보여 주고 있는 강의
+      var lectureToDelete = null;
+
+      // 처음에는 오늘 요일이 골라져 있게 한다.
+      lectureDowEl.value = String(new Date().getDay());
+
+      lectureForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var time = lectureTimeEl.value;
+        var title = lectureTitleEl.value.trim();
+        var place = lecturePlaceEl.value.trim();
+
+        if (!title || !TIME_RE.test(time)) {
+          lectureErrorEl.textContent = '이름과 시간을 적어 주세요';
+          lectureErrorEl.hidden = false;
+          return;
+        }
+        lectureErrorEl.hidden = true;
+
+        var list = loadLectures();
+        list.push({
+          id: newId('l'),
+          dow: Number(lectureDowEl.value),
+          time: time,
+          title: title,
+          place: place
+        });
+        saveLectures(list);
+
+        lectureTimeEl.value = '';
+        lectureTitleEl.value = '';
+        lecturePlaceEl.value = '';
+        renderLectures();
+      });
+
+      function renderLectures() {
+        var list = loadLectures().sort(function (a, b) {
+          var d = dowOrder(a.dow) - dowOrder(b.dow);
+          return d !== 0 ? d : (a.time < b.time ? -1 : a.time > b.time ? 1 : 0);
+        });
+        lectureListEl.textContent = '';
+
+        if (list.length === 0) {
+          var empty = document.createElement('li');
+          empty.className = 'empty-text';
+          empty.textContent = '등록된 강의가 없어요';
+          lectureListEl.appendChild(empty);
+          return;
+        }
+
+        list.forEach(function (l) {
+          var li = document.createElement('li');
+          li.className = 'item';
+
+          var row = document.createElement('div');
+          row.className = 'item-row';
+
+          var text = document.createElement('div');
+          text.className = 'item-text';
+          var when = document.createElement('div');
+          when.className = 'item-when';
+          when.textContent = DAY_NAMES[l.dow] + ' ' + l.time;
+          var title = document.createElement('div');
+          title.className = 'item-title';
+          title.textContent = l.title;
+          text.appendChild(when);
+          text.appendChild(title);
+          if (l.place) {
+            var place = document.createElement('div');
+            place.className = 'item-place';
+            place.textContent = l.place;
+            text.appendChild(place);
+          }
+          row.appendChild(text);
+
+          if (lectureToDelete !== l.id) {
+            row.appendChild(makeButton('삭제', 'btn-sub', function () {
+              lectureToDelete = l.id;
+              renderLectures();
+            }));
+          }
+          li.appendChild(row);
+
+          if (lectureToDelete === l.id) {
+            var box = document.createElement('div');
+            box.className = 'item-confirm';
+            var q = document.createElement('p');
+            q.className = 'item-confirm-text';
+            q.textContent = '정말 삭제할까요?';
+            var buttons = document.createElement('div');
+            buttons.className = 'item-confirm-buttons';
+            buttons.appendChild(makeButton('삭제', 'btn-danger', function () {
+              saveLectures(loadLectures().filter(function (x) { return x.id !== l.id; }));
+              lectureToDelete = null;
+              renderLectures();
+            }));
+            buttons.appendChild(makeButton('아니요', 'btn-sub', function () {
+              lectureToDelete = null;
+              renderLectures();
+            }));
+            box.appendChild(q);
+            box.appendChild(buttons);
+            li.appendChild(box);
+          }
+
+          lectureListEl.appendChild(li);
+        });
+      }
+
+      renderLectures();
 
       // ---------- 화면 그리기 ----------
       var todayDateEl = document.getElementById('todayDate');
