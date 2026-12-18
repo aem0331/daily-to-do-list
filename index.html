@@ -466,6 +466,71 @@
       overflow: hidden;
     }
 
+    /* 이번 주 요약 */
+    .week-row + .week-row {
+      margin-top: 16px;
+    }
+
+    .week-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .week-name {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .week-count {
+      font-size: 20px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .week-cells {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 4px;
+    }
+
+    .week-cell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 4px 0 6px;
+      border-radius: 8px;
+      border: 1px solid #e2ddd2;
+      background: #fbfaf7;
+    }
+
+    .week-cell.today {
+      border: 2px solid #2f6b4f;
+    }
+
+    .week-cell.future {
+      background: #f4f1ea;
+    }
+
+    .week-cell.taken {
+      background: #2f6b4f;
+      border-color: #2f6b4f;
+      color: #ffffff;
+    }
+
+    .week-day {
+      font-size: 16px;
+    }
+
+    .week-mark {
+      font-size: 20px;
+      font-weight: 800;
+      line-height: 1.3;
+      min-height: 26px;
+    }
+
     .empty-text {
       margin: 0;
       color: #666666;
@@ -531,7 +596,7 @@
     <!-- 6. 이번 주 요약 -->
     <section class="section" id="weekSection">
       <h2 class="section-title">이번 주 요약</h2>
-      <p class="placeholder">아직 준비 중이에요</p>
+      <div class="week" id="weekBody"></div>
     </section>
 
     <!-- 7. 반복 강의 등록·삭제 -->
@@ -1342,6 +1407,75 @@
         });
       }
 
+      // ---------- 이번 주 요약 ----------
+      var WEEK_LABELS = ['월', '화', '수', '목', '금', '토', '일'];
+      var weekBodyEl = document.getElementById('weekBody');
+
+      // 이번 주 월요일부터 일요일까지 7일 (현지 날짜)
+      function getThisWeek(now) {
+        var fromMonday = (now.getDay() + 6) % 7;
+        var list = [];
+        for (var i = 0; i < 7; i++) {
+          list.push(new Date(now.getFullYear(), now.getMonth(), now.getDate() - fromMonday + i));
+        }
+        return list;
+      }
+
+      function renderWeek(now) {
+        var days = loadDays();
+        var todayKey = dateKey(now);
+        var week = getThisWeek(now);
+        weekBodyEl.textContent = '';
+
+        CHECKS.forEach(function (c) {
+          var count = 0;
+          var cells = document.createElement('div');
+          cells.className = 'week-cells';
+
+          week.forEach(function (d, i) {
+            var key = dateKey(d);
+            var record = days[key];
+            var taken = isPlainObject(record) && typeof record[c.field] === 'string';
+            if (taken) {
+              count++;
+            }
+
+            var cell = document.createElement('div');
+            cell.className = 'week-cell' +
+              (taken ? ' taken' : '') +
+              (key === todayKey ? ' today' : '') +
+              (key > todayKey ? ' future' : '');
+            cell.setAttribute('aria-label', DAY_NAMES[d.getDay()] + (taken ? ' 먹음' : ' 안 먹음'));
+
+            var label = document.createElement('span');
+            label.className = 'week-day';
+            label.textContent = WEEK_LABELS[i];
+            var mark = document.createElement('span');
+            mark.className = 'week-mark';
+            mark.textContent = taken ? '✓' : '';
+            cell.appendChild(label);
+            cell.appendChild(mark);
+            cells.appendChild(cell);
+          });
+
+          var row = document.createElement('div');
+          row.className = 'week-row';
+          var head = document.createElement('div');
+          head.className = 'week-head';
+          var name = document.createElement('span');
+          name.className = 'week-name';
+          name.textContent = c.name;
+          var countEl = document.createElement('span');
+          countEl.className = 'week-count';
+          countEl.textContent = count + '/7일';
+          head.appendChild(name);
+          head.appendChild(countEl);
+          row.appendChild(head);
+          row.appendChild(cells);
+          weekBodyEl.appendChild(row);
+        });
+      }
+
       // ---------- 화면 그리기 ----------
       var todayDateEl = document.getElementById('todayDate');
       var nowTimeEl = document.getElementById('nowTime');
@@ -1351,6 +1485,7 @@
         todayDateEl.textContent = formatDate(now);
         nowTimeEl.textContent = formatTime(now);
         renderChecks(now);
+        renderWeek(now);
         renderToday();
       }
 
