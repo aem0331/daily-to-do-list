@@ -410,6 +410,62 @@
       color: #555555;
     }
 
+    /* 화면 알림 창 */
+    .alert-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(0, 0, 0, 0.55);
+    }
+
+    .alert-overlay[hidden] {
+      display: none;
+    }
+
+    .alert-box {
+      width: 100%;
+      max-width: 398px;
+      padding: 24px 20px 20px;
+      border-radius: 16px;
+      background: #ffffff;
+      text-align: center;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+    }
+
+    .alert-title {
+      margin: 0 0 8px;
+      font-size: 26px;
+      font-weight: 800;
+      line-height: 1.35;
+    }
+
+    .alert-detail {
+      margin: 0 0 20px;
+      font-size: 18px;
+      color: #444444;
+      white-space: pre-line;
+    }
+
+    .alert-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .alert-buttons .btn {
+      width: 100%;
+      min-height: 56px;
+      font-size: 20px;
+    }
+
+    body.alert-open {
+      overflow: hidden;
+    }
+
     .empty-text {
       margin: 0;
       color: #666666;
@@ -517,6 +573,15 @@
       <ul class="item-list" id="lectureList"></ul>
     </section>
 
+  </div>
+
+  <!-- 화면 알림 창 -->
+  <div class="alert-overlay" id="alertOverlay" hidden>
+    <div class="alert-box" role="alertdialog" aria-modal="true" aria-labelledby="alertTitle" aria-describedby="alertDetail">
+      <p class="alert-title" id="alertTitle"></p>
+      <p class="alert-detail" id="alertDetail"></p>
+      <div class="alert-buttons" id="alertButtons"></div>
+    </div>
   </div>
 
   <script>
@@ -1024,8 +1089,165 @@
         });
       }
 
+      // ---------- 화면 알림 ----------
+      var KEY_SNOOZE = 'enote:snooze';
+      var SNOOZE_MINUTES = 10;
+      var EVENT_ALERT_MINUTES = 10;
+      var DINNER_FROM = '17:30';
+      var DINNER_UNTIL = '19:00';
+
+      var alertOverlayEl = document.getElementById('alertOverlay');
+      var alertTitleEl = document.getElementById('alertTitle');
+      var alertDetailEl = document.getElementById('alertDetail');
+      var alertButtonsEl = document.getElementById('alertButtons');
+
+      // 지금 떠 있는 알림
+      var shownAlertKey = null;
+
+      // 강의·회의 알림에서 "확인했어요"를 누른 것 (화면을 새로 열면 다시 비워진다)
+      var eventAlertSeen = {};
+
+      function loadSnooze() {
+        var data = loadJSON(KEY_SNOOZE, {});
+        return isPlainObject(data) ? data : {};
+      }
+
+      // "10분 뒤 다시"를 누른 시각을 저장한다. 지난 날짜 기록은 정리한다.
+      function snooze(field) {
+        var now = new Date();
+        var today = dateKey(now);
+        var data = loadSnooze();
+        Object.keys(data).forEach(function (k) {
+          if (k.indexOf(today + ':') !== 0) {
+            delete data[k];
+          }
+        });
+        data[today + ':' + field] = formatTime(now);
+        saveJSON(KEY_SNOOZE, data);
+      }
+
+      function isSnoozed(today, field, nowMin) {
+        var pressed = loadSnooze()[today + ':' + field];
+        if (typeof pressed !== 'string' || !TIME_RE.test(pressed)) {
+          return false;
+        }
+        return nowMin < toMinutes(pressed) + SNOOZE_MINUTES;
+      }
+
+      // 지금 띄워야 할 알림 목록 (앞에 있는 것부터 하나씩 띄운다)
+      function getDueAlerts(now) {
+        var today = dateKey(now);
+        var nowMin = now.getHours() * 60 + now.getMinutes();
+        var day = getDay(loadDays(), today);
+        var alerts = [];
+
+        // 강의·회의 10분 전 (건너뛴 강의, 이미 시작한 일정은 빼고)
+        getTodayItems(now).forEach(function (it) {
+          var left = toMinutes(it.time) - nowMin;
+          var key = today + ':' + it.kind + ':' + it.id + ':' + it.time;
+          if (it.skipped || left <= 0 || left > EVENT_ALERT_MINUTES || eventAlertSeen[key]) {
+            return;
+          }
+          var kindName = it.kind === 'lecture' ? '강의' : '회의';
+          alerts.push({
+            key: key,
+            title: kindName + ' ' + left + '분 전이에요',
+            detail: it.time + ' 시작\n' + it.title + (it.place ? '\n' + it.place : ''),
+            buttons: [
+              { text: '확인했어요', className: 'btn-main', action: function () {
+                eventAlertSeen[key] = true;
+              } }
+            ]
+          });
+        });
+
+        // 유산균·저녁 식전 약: 시각이 지났고, 아직 안 먹었고, "10분 뒤 다시" 중이 아니면
+        CHECKS.forEach(function (c) {
+          var taken = typeof day[c.field] === 'string';
+          if (taken || nowMin < toMinutes(c.due) || isSnoozed(today, c.field, nowMin)) {
+            return;
+          }
+          alerts.push({
+            key: today + ':' + c.field,
+            title: c.name + ' 드실 시간이에요',
+            detail: c.due + ' ' + c.name,
+            buttons: [
+              { text: '먹었어요', className: 'btn-main', action: function () {
+                setCheck(c.field, formatTime(new Date()));
+              } },
+              { text: '10분 뒤 다시', className: 'btn-sub', action: function () {
+                snooze(c.field);
+              } }
+            ]
+          });
+        });
+
+        // 저녁 식사: 17:30부터 19:00까지, 아직 확인하지 않았으면
+        if (!day.dinnerSeen && nowMin >= toMinutes(DINNER_FROM) && nowMin <= toMinutes(DINNER_UNTIL)) {
+          alerts.push({
+            key: today + ':dinner',
+            title: '저녁 드실 시간이에요',
+            detail: DINNER_FROM + ' 저녁 식사',
+            buttons: [
+              { text: '확인했어요', className: 'btn-main', action: function () {
+                updateToday(function (d) { d.dinnerSeen = true; });
+              } }
+            ]
+          });
+        }
+
+        return alerts;
+      }
+
+      function showAlert(a) {
+        var isNew = shownAlertKey !== a.key;
+        shownAlertKey = a.key;
+        alertTitleEl.textContent = a.title;
+        alertDetailEl.textContent = a.detail;
+        if (!isNew) {
+          return;
+        }
+        alertButtonsEl.textContent = '';
+        a.buttons.forEach(function (b) {
+          alertButtonsEl.appendChild(makeButton(b.text, b.className, function () {
+            b.action();
+            shownAlertKey = null;
+            render();
+          }));
+        });
+        alertOverlayEl.hidden = false;
+        document.body.classList.add('alert-open');
+        var first = alertButtonsEl.querySelector('button');
+        if (first) {
+          first.focus();
+        }
+      }
+
+      function hideAlert() {
+        shownAlertKey = null;
+        alertOverlayEl.hidden = true;
+        document.body.classList.remove('alert-open');
+      }
+
+      function checkAlerts() {
+        var alerts = getDueAlerts(new Date());
+        if (alerts.length === 0) {
+          hideAlert();
+          return;
+        }
+        // 지금 떠 있는 알림이 아직 유효하면 그대로 두고, 아니면 다음 알림을 띄운다.
+        var current = null;
+        alerts.forEach(function (a) {
+          if (a.key === shownAlertKey) {
+            current = a;
+          }
+        });
+        showAlert(current || alerts[0]);
+      }
+
       function renderToday() {
         renderNext();
+        checkAlerts();
         var items = getTodayItems(new Date());
         todayListEl.textContent = '';
 
